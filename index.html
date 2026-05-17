@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Identifier Gal(P) pas à pas</title>
+<style>
+:root{--bg:#0e1a44;--panel:#fbfaf4;--ink:#171717;--teal:#0f5b55;--garnet:#8a1d2c;--blue:#1d4f91;--gold:#c79b2b;--line:#d8d2c4}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f3f1ea;color:var(--ink)}
+header{background:var(--bg);color:white;padding:18px 24px;border-bottom:5px solid var(--gold)}
+header h1{margin:0;font-size:1.55rem;font-weight:650}header p{margin:.35rem 0 0;opacity:.9}
+main{padding:20px;max-width:1180px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:.1rem 0 1rem;font-size:1.1rem;color:var(--teal)}
+.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+.control{display:flex;flex-direction:column;gap:4px}
+label{font-weight:600;font-size:.92rem}
+input,select,button{font:inherit;border:1px solid #bbb;border-radius:8px;padding:7px 9px;background:white}
+button{background:var(--teal);color:white;border-color:var(--teal);cursor:pointer}
+button.example{background:#eee;color:#333;border-color:#ccc;font-size:.88rem}
+.bigbtns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.note{font-size:.92rem;color:#444;line-height:1.45}
+.result{font-size:1.05rem;line-height:1.5}
+.small{font-size:.88rem;color:#555}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.success{border-left:4px solid var(--teal);padding:10px 12px;background:#f5fffb;font-size:1.05rem}
+.warn{border-left:4px solid var(--garnet);padding:8px 10px;background:#fff7f7}
+.info{border-left:4px solid var(--blue);padding:8px 10px;background:#f5f9ff}
+.step{border-left:3px solid var(--gold);padding:8px 12px;background:#fffce8;margin:8px 0}
+.step b{color:var(--gold);text-transform:uppercase;font-size:.8rem;letter-spacing:.05em}
+.linkbar{margin-top:12px;font-size:.9rem;color:#555}
+.polyDisplay{font-size:1.25rem;text-align:center;margin:10px 0;padding:8px;background:white;border-radius:8px;border:1px solid var(--line)}
+.conclusion{font-size:1.4rem;text-align:center;padding:14px;background:linear-gradient(135deg,#0f5b55 0%,#1d4f91 100%);color:white;border-radius:10px;margin:10px 0}
+.flowchart{font-size:.9rem;color:#555;background:white;padding:10px;border-radius:8px;border:1px solid var(--line);margin:8px 0}
+.flowchart .branch{padding-left:14px;border-left:2px solid #ddd}
+.flowchart .active{border-left-color:var(--teal);font-weight:600}
+</style>
+</head><body>
+<header><h1>Identifier Gal(P) pas à pas</h1><p>Décision effective pour les degrés 2, 3 et 4.</p></header>
+<main>
+<section class="panel">
+  <div class="controls">
+    <div class="control"><label for="poly">Coefficients du polynôme (degré décroissant)</label>
+      <input id="poly" value="1 0 0 -2" size="36">
+      <span class="small">Le polynôme doit être <b>irréductible et séparable</b> sur ℚ.</span>
+    </div>
+    <button id="go">Identifier</button>
+  </div>
+  <div class="bigbtns">
+    <button class="example" onclick="setPoly('1 0 0 -2')">X³ − 2 → S₃</button>
+    <button class="example" onclick="setPoly('1 0 -3 -1')">X³ − 3X − 1 → C₃</button>
+    <button class="example" onclick="setPoly('1 0 0 0 -2')">X⁴ − 2 → D₄</button>
+    <button class="example" onclick="setPoly('1 1 1 1 1')">Φ₅ → C₄</button>
+    <button class="example" onclick="setPoly('1 0 -2 0 -1')">X⁴ − 2X² − 1</button>
+    <button class="example" onclick="setPoly('1 0 0 0 1')">X⁴ + 1 → V₄</button>
+  </div>
+  <div id="polyDisplay" class="polyDisplay"></div>
+</section>
+<section class="panel">
+  <h2>Conclusion</h2>
+  <div id="conclusion"></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Étapes du raisonnement</h2>
+    <div id="steps"></div>
+  </div>
+  <div class="panel">
+    <h2>Arbre de décision</h2>
+    <div id="flowchart" class="flowchart"></div>
+  </div>
+</section>
+<div class="linkbar">Applet statique HTML/JS pur. Déployable tel quel sur GitHub Pages.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function parse(){return $('poly').value.trim().split(/[ ,;]+/).map(Number).filter(x=>!isNaN(x))}
+function setPoly(s){$('poly').value=s;render()}
+function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b]}return a}
+
+function evalPoly(c,x){return c.reduce((a,b)=>a*x+b,0)}
+
+function rationalRoots(c){
+  c=c.map(Math.round);
+  let an=Math.abs(c[0]),a0=Math.abs(c[c.length-1]);
+  if(a0===0)return [0];
+  let cand=new Set();
+  for(let p=1;p<=a0;p++)if(a0%p===0)
+    for(let q=1;q<=an;q++)if(an%q===0)
+      if(gcd(p,q)===1){cand.add(p/q);cand.add(-p/q)}
+  return [...cand].filter(x=>Math.abs(evalPoly(c,x))<1e-9);
+}
+
+function discQuadratic(a,b,c){return b*b-4*a*c}
+function discCubic(a,b,c,d){return b*b*c*c-4*a*c*c*c-4*b*b*b*d-27*a*a*d*d+18*a*b*c*d}
+function discQuartic(a,b,c,d,e){
+  return 256*a*a*a*e*e*e
+    -192*a*a*b*d*e*e
+    -128*a*a*c*c*e*e
+    +144*a*a*c*d*d*e
+    -27*a*a*d*d*d*d
+    +144*a*b*b*c*e*e
+    -6*a*b*b*d*d*e
+    -80*a*b*c*c*d*e
+    +18*a*b*c*d*d*d
+    +16*a*c*c*c*c*e
+    -4*a*c*c*c*d*d
+    -27*b*b*b*b*e*e
+    +18*b*b*b*c*d*e
+    -4*b*b*b*d*d*d
+    -4*b*b*c*c*c*e
+    +b*b*c*c*d*d;
+}
+
+function isPerfectSquareInt(n){
+  if(n<0)return false;
+  let r=Math.round(Math.sqrt(n));
+  return r*r===n;
+}
+
+// Pour P = X^4 + bX^3 + cX^2 + dX + e (a=1 normalisé),
+// résolvante cubique : R(Y) = Y^3 - cY^2 + (bd - 4e)Y - (b^2 e - 4ce + d^2)
+function resolvantCubic(b,c,d,e){
+  return [1, -c, b*d - 4*e, -(b*b*e - 4*c*e + d*d)];
+}
+
+function polyStr(c){
+  let s=[];
+  for(let i=0;i<c.length;i++){
+    let a=c[i],deg=c.length-1-i;
+    if(Math.abs(a)<1e-12)continue;
+    let coefStr=(Math.abs(Math.abs(a)-1)<1e-12&&deg!==0)?'':String(Math.abs(a));
+    let xStr=deg===0?'':deg===1?'X':'X<sup>'+deg+'</sup>';
+    let sign=a<0?(s.length===0?'−':' − '):(s.length===0?'':' + ');
+    s.push(sign+coefStr+xStr);
+  }
+  return s.join('')||'0';
+}
+
+function polyStrY(c){
+  return polyStr(c).replace(/X/g,'Y');
+}
+
+let steps=[];
+let flowSteps=[];
+function step(label,html){steps.push({label,html})}
+function flowStep(html,active){flowSteps.push({html,active:active!==false})}
+
+function analyse(){
+  steps=[];flowSteps=[];
+  let c=parse();
+  if(c.length<2)return{conclusion:'<div class="warn">Polynôme trop court.</div>'};
+  if(c[0]!==1){
+    // normaliser
+    let lead=c[0];
+    if(Math.abs(lead-Math.round(lead))>1e-9){
+      // non entier
+      step('Avertissement','Coefficient dominant non entier : la suite fonctionne pour P unitaire entier ; les calculs sont normalisés.');
+    }
+    let cN=c.map(x=>x/lead);
+    c=cN;
+  }
+  $('polyDisplay').innerHTML='P(X) = '+polyStr(c);
+  let deg=c.length-1;
+
+  step('Polynôme normalisé',`Degré ${deg}, coefficients <span class="mono">${c.join(' ')}</span>.`);
+  flowStep(`Polynôme de degré ${deg}`);
+
+  // racines rationnelles
+  let rr=rationalRoots(c);
+  if(rr.length>0&&deg>=2){
+    step('Racine rationnelle trouvée',`P admet ${rr.length===1?'la racine':'les racines'} rationnelle${rr.length>1?'s':''} ${rr.join(', ')}. <b>P est donc réductible</b>, le groupe de Galois n'est pas défini pour P entier. Travailler sur le facteur restant.`);
+    return{conclusion:'<div class="warn">Polynôme réductible : retirez d\'abord les racines rationnelles.</div>'};
+  }
+  if(rr.length===0){
+    step('Racines rationnelles',`Aucune. Hypothèse <b>P irréductible</b> raisonnable (à vérifier indépendamment pour deg ≥ 4).`);
+    flowStep('Pas de racine rationnelle → P probablement irréductible',true);
+  }
+
+  if(deg===2){
+    let D=discQuadratic(c[0],c[1],c[2]);
+    step('Discriminant Δ',`Δ = ${c[1]}² − 4·${c[0]}·${c[2]} = <b>${D}</b>.`);
+    if(isPerfectSquareInt(D)){
+      step('Δ carré parfait',`P possède 2 racines rationnelles : contradiction avec irréductibilité.`);
+      return{conclusion:`<div class="conclusion">Cas dégénéré</div>`};
+    }
+    step('Conclusion','Δ non carré : extension quadratique. Gal(P) ≃ ℤ/2ℤ.');
+    flowStep('Degré 2 + irréductible → C₂');
+    return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>C₂ = ℤ/2ℤ</b></div>`};
+  }
+
+  if(deg===3){
+    let D=discCubic(c[0],c[1],c[2],c[3]);
+    step('Discriminant Δ',`Δ = <b>${D}</b>.`);
+    let sq=isPerfectSquareInt(D);
+    if(sq){
+      step('Δ est un carré dans ℚ',`Le groupe de Galois est contenu dans A₃. Comme P est irréductible de degré 3, Gal(P) est transitif sur 3 éléments, donc <b>Gal(P) = A₃ ≃ ℤ/3ℤ</b>.`);
+      flowStep('Δ carré → Gal ⊂ A₃ et transitif sur 3 éléments → A₃ ≃ C₃');
+      return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>A₃ ≃ ℤ/3ℤ</b> (cyclique d'ordre 3)</div>`};
+    }
+    step('Δ n\'est pas un carré dans ℚ',`Gal(P) contient une permutation impaire, donc Gal(P) = S₃.`);
+    flowStep('Δ non carré → Gal ⊄ A₃ → S₃');
+    return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>S₃</b> (ordre 6)</div>`};
+  }
+
+  if(deg===4){
+    let [a,b1,c1,d1,e1]=c;
+    let D=discQuartic(a,b1,c1,d1,e1);
+    step('Discriminant Δ du quartique',`Δ = <b>${D}</b>.`);
+    let sqD=isPerfectSquareInt(D);
+    step('Δ est-il un carré dans ℚ ?',sqD?'<b>Oui.</b>':'<b>Non.</b>');
+
+    // Résolvante cubique pour P = X^4 + b X^3 + c X^2 + d X + e
+    let R=resolvantCubic(b1,c1,d1,e1);
+    step('Résolvante cubique',`Pour P = X⁴ + ${b1}X³ + ${c1}X² + ${d1}X + ${e1}, la résolvante est <span class="mono">R(Y) = ${polyStrY(R)}</span>.`);
+    let rR=rationalRoots(R);
+    step('Racines rationnelles de R(Y)',rR.length===0?'aucune':rR.join(', '));
+
+    if(sqD){
+      flowStep('Δ carré → Gal ⊂ A₄',true);
+      if(rR.length===0){
+        step('Conclusion',`Δ carré et R sans racine rationnelle ⇒ <b>Gal(P) = A₄</b>.`);
+        flowStep('R sans racine rationnelle → A₄');
+        return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>A₄</b> (ordre 12)</div>`};
+      }else{
+        step('Conclusion',`Δ carré et R a une racine rationnelle ⇒ <b>Gal(P) = V₄</b> (groupe de Klein, ordre 4).`);
+        flowStep('R a une racine rationnelle → V₄');
+        return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>V₄</b> (groupe de Klein, ordre 4)</div>`};
+      }
+    }else{
+      flowStep('Δ non carré → Gal ⊄ A₄',true);
+      if(rR.length===0){
+        step('Conclusion',`Δ non carré et R irréductible ⇒ <b>Gal(P) = S₄</b>.`);
+        flowStep('R irréductible → S₄');
+        return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>S₄</b> (ordre 24)</div>`};
+      }else{
+        // Distinction C_4 vs D_4 : test plus fin
+        // Une racine y_0 rationnelle de R. On considère le sous-corps Q(y_0) = Q.
+        // P se factorise comme produit de deux quadratiques sur Q(sqrt(Δ)).
+        // Test classique (Cohen, Cox §13) : Gal = C_4 ssi P se factorise en
+        // deux quadratiques sur Q(sqrt(Δ * y_0 * (y_0 - b1*y_0/... )))
+        // Simplification pratique : on teste les deux quadratiques explicites
+        let y0=rR[0];
+        // Trouver les deux quadratiques X^2 + alpha X + beta et X^2 + gamma X + delta
+        // qui divisent P(X) sur Q(sqrt(...))
+        // Méthode classique : y_0 = alpha_1 alpha_2 + alpha_3 alpha_4 (une des 3 paires)
+        // On calcule : alpha + gamma = -b1, alpha gamma + beta + delta = c1 - y0,
+        //              alpha delta + beta gamma = -d1, beta delta = e1, beta+delta = y0
+        // Donc (beta, delta) racines de Z^2 - y0 Z + e1 = 0, disc beta = y0^2 - 4 e1
+        let discBeta = y0*y0 - 4*e1;
+        // (alpha, gamma) racines de Z^2 + b1 Z + (c1 - y0) = 0
+        let discAlpha = b1*b1 - 4*(c1 - y0);
+        step('Distinction C₄ vs D₄',
+          `Les trinômes du sur-corps ont pour discriminants : `+
+          `disc<sub>α</sub> = b² − 4(c − y₀) = ${discAlpha}, `+
+          `disc<sub>β</sub> = y₀² − 4e = ${discBeta}.`);
+        // Critère VALIDÉ (test direct de factorisation de P sur Q(sqrt(D))) :
+        // P se factorise sur Q(sqrt(D)) ssi sqrt(discAlpha) et sqrt(discBeta) sont dans Q(sqrt(D))
+        // ssi disc_alpha * D et disc_beta * D sont des carres dans Q (cas non nul)
+        // Cas disc_alpha = 0 : trivialement satisfait (pas de sqrt a prendre).
+        let testA = discAlpha === 0 || isPerfectSquareInt(discAlpha * D);
+        let testB = discBeta  === 0 || isPerfectSquareInt(discBeta  * D);
+        step('Test de factorisation sur ℚ(√Δ)',
+          `Pour avoir Gal = C₄, P doit se factoriser sur ℚ(√Δ). Cela équivaut à : `+
+          `disc<sub>α</sub>·Δ = ${discAlpha*D} ${testA?'(carré ou nul) ✓':'(pas un carré) ✗'}, `+
+          `disc<sub>β</sub>·Δ = ${discBeta*D} ${testB?'(carré ou nul) ✓':'(pas un carré) ✗'}.`);
+        let isC4 = testA && testB;
+        if(isC4){
+          step('Conclusion',`Les deux tests sont positifs : P se factorise sur ℚ(√Δ), donc <b>Gal(P) = C₄</b>.`);
+          flowStep('Tests carrés positifs → C₄');
+          return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>C₄ = ℤ/4ℤ</b> (cyclique d'ordre 4)</div>`};
+        }else{
+          step('Conclusion',`Au moins un test échoue : P ne se factorise pas sur ℚ(√Δ), donc <b>Gal(P) = D₄</b>.`);
+          flowStep('Au moins un test négatif → D₄');
+          return{conclusion:`<div class="conclusion">Gal(P) ≃ <b>D₄</b> (groupe diédral d'ordre 8)</div>`};
+        }
+      }
+    }
+  }
+
+  return{conclusion:`<div class="info">Identification automatique seulement pour les degrés 2, 3 et 4.</div>`};
+}
+
+function render(){
+  let r=analyse();
+  $('conclusion').innerHTML=r.conclusion;
+  $('steps').innerHTML=steps.map(s=>`<div class="step"><b>${s.label}</b><div style="margin-top:4px">${s.html}</div></div>`).join('');
+  $('flowchart').innerHTML=flowSteps.map(s=>`<div class="branch ${s.active?'active':''}">→ ${s.html}</div>`).join('');
+}
+$('go').onclick=render;
+$('poly').addEventListener('input',render);
+render();
+</script>
+</body></html>
